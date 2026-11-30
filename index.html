@@ -67,7 +67,8 @@
     <label class="field-label" for="pairingInput">Код с компьютера</label><input id="pairingInput" class="text-field" type="password" placeholder="Появится после запуска моста" autocomplete="one-time-code">
     <details class="more-settings"><summary>Папка проекта</summary><input id="cwdInput" class="text-field" type="text" placeholder="Оставьте пустым для папки по умолчанию"></details>
     <div class="modal-error hidden" id="modalError"></div><button class="primary-btn" id="connectButton">Подключить Codex</button>
-    <div class="modal-note"><span>🔒</span><span>Код хранится только в этом браузере. Туннель шифрует соединение; не отправляйте код посторонним.</span></div>
+    <div class="modal-note"><span>🔒</span><span>Код сохраняется на этом устройстве для повторного входа. Туннель шифрует соединение; не отправляйте код посторонним.</span></div>
+    <button class="forget-button" id="forgetConnection" type="button">Забыть подключение на этом устройстве</button>
     <a class="help-link" href="README.md">Инструкция настройки</a>
   </section></div>
   <div class="modal-backdrop hidden" id="settingsBackdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">

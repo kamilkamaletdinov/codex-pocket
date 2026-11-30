@@ -14,6 +14,7 @@ $('#connectionMenu').addEventListener('click', openConnect);
 $('#closeModal').addEventListener('click', closeConnect);
 ui.modal.addEventListener('click', e => { if (e.target === ui.modal) closeConnect(); });
 $('#connectButton').addEventListener('click', connectNow);
+$('#forgetConnection').addEventListener('click', () => { localStorage.removeItem('codex-pocket-code'); localStorage.removeItem('codex-pocket-endpoint'); sessionStorage.removeItem('codex-pocket-code'); state.ws?.close(); ui.endpoint.value = ''; ui.pairing.value = ''; flash('Подключение забыто на этом устройстве.'); });
 $('#newChat').addEventListener('click', newChat);
 $('#brandHome').addEventListener('click', newChat);
 $('#openSidebar').addEventListener('click', () => toggleSidebar(true));
@@ -42,7 +43,7 @@ function openConnect() { ui.modal.classList.remove('hidden'); ui.error.classList
 function closeConnect() { ui.modal.classList.add('hidden'); }
 function openSettings() { if (!connected()) return openConnect(); populateSettings(); $('#settingsBackdrop').classList.remove('hidden'); }
 function closeSettings() { $('#settingsBackdrop').classList.add('hidden'); }
-function setTheme(value) { localStorage.setItem('codex-pocket-theme', value); document.documentElement.dataset.theme = value === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : value; }
+function setTheme(value) { localStorage.setItem('codex-pocket-theme', value); const theme = value === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : value; document.documentElement.dataset.theme = theme; document.querySelector('meta[name="theme-color"]').content = theme === 'dark' ? '#212123' : '#ffffff'; }
 setTheme(localStorage.getItem('codex-pocket-theme') || 'system');
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (localStorage.getItem('codex-pocket-theme') === 'system') setTheme('system'); });
 function toggleSidebar(open) { ui.sidebar.classList.toggle('open', open); ui.scrim.classList.toggle('open', open); }
@@ -93,13 +94,14 @@ function connect(endpoint, pairing) {
     ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', code: pairing }));
     ws.onmessage = async event => {
       let packet; try { packet = JSON.parse(event.data); } catch { return; }
-      if (packet.type === 'auth-error') { clearTimeout(timeout); settled = true; ws.close(); reject(new Error('Код подключения не подошёл. Возьмите актуальный код из окна на компьютере.')); return; }
+      if (packet.type === 'auth-error') { clearTimeout(timeout); settled = true; localStorage.removeItem('codex-pocket-code'); ws.close(); reject(new Error('Код подключения не подошёл. Возьмите актуальный код из окна на компьютере.')); return; }
       if (packet.type === 'ready') {
         bridgeReady = true;
         try {
           await rpc('initialize', { clientInfo: { name: 'codex-pocket', title: 'Codex Pocket', version: '1.0.0' }, capabilities: { experimentalApi: true, requiredHumanApproval: true } });
           notify('initialized');
           state.pairing = pairing;
+          localStorage.setItem('codex-pocket-code', pairing);
           setConnected(true);
           settled = true; clearTimeout(timeout); resolve();
           refreshThreads();
@@ -330,9 +332,9 @@ function voiceInput() {
   const recognition = new Speech(); recognition.lang = 'ru-RU'; recognition.onresult = e => { ui.input.value += e.results[0][0].transcript; resizeInput(); ui.input.focus(); }; recognition.onerror = () => flash('Не удалось распознать речь.'); recognition.start();
 }
 
-// The pairing code is intentionally kept in sessionStorage only for this tab.
+// Keep the paired device connected when Safari opens the app in a new tab.
 const savedEndpoint = localStorage.getItem('codex-pocket-endpoint');
-const savedPairing = sessionStorage.getItem('codex-pocket-code');
+const savedPairing = localStorage.getItem('codex-pocket-code') || sessionStorage.getItem('codex-pocket-code');
 const qrParams = new URLSearchParams(location.hash.slice(1));
 const qrEndpoint = qrParams.get('endpoint');
 const qrPairing = qrParams.get('code');
@@ -340,9 +342,6 @@ if (qrEndpoint && qrPairing) {
   history.replaceState(null, '', `${location.pathname}${location.search}`);
   localStorage.setItem('codex-pocket-endpoint', qrEndpoint);
   ui.endpoint.value = qrEndpoint; ui.pairing.value = qrPairing;
-  sessionStorage.setItem('codex-pocket-code', qrPairing);
-  connect(qrEndpoint, qrPairing).catch(error => { sessionStorage.removeItem('codex-pocket-code'); openConnect(); modalError(error.message); });
-} else if (savedEndpoint && savedPairing) connect(savedEndpoint, savedPairing).catch(() => { sessionStorage.removeItem('codex-pocket-code'); });
-const originalConnect = connectNow;
-ui.pairing.addEventListener('input', () => { if (ui.pairing.value) sessionStorage.setItem('codex-pocket-code', ui.pairing.value); });
+  connect(qrEndpoint, qrPairing).catch(error => { openConnect(); modalError(error.message); });
+} else if (savedEndpoint && savedPairing) connect(savedEndpoint, savedPairing).catch(() => {});
 window.addEventListener('beforeunload', () => state.ws?.close());
