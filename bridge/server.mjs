@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -19,8 +19,14 @@ const tokenPath = path.join(secretDir, 'codex-token');
 await writeFile(tokenPath, token, { mode: 0o600 });
 const cwd = process.env.CODEX_WORKSPACE || path.resolve(root, '..');
 const codexArgs = ['app-server', '--listen', `ws://127.0.0.1:${codexPort}`, '--ws-auth', 'capability-token', '--ws-token-file', tokenPath];
-const codex = spawn(process.env.CODEX_BIN || 'codex', codexArgs, { cwd, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
-codex.on('error', error => console.error(`Не удалось запустить Codex app-server: ${error.message}`));
+let codexBin = process.env.CODEX_BIN || 'codex';
+if (!process.env.CODEX_BIN && process.platform === 'win32') {
+  const found = spawnSync('where.exe', ['codex.exe'], { encoding: 'utf8', windowsHide: true });
+  const resolved = found.status === 0 ? found.stdout.split(/\r?\n/).find(Boolean)?.trim() : '';
+  if (resolved) codexBin = resolved;
+}
+const codex = spawn(codexBin, codexArgs, { cwd, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
+codex.on('error', error => { console.error(`Не удалось запустить Codex app-server (${codexBin}): ${error.message}`); shutdown(); });
 codex.on('exit', (code, signal) => { if (code !== null && code !== 0) console.error(`Codex app-server завершился с кодом ${code}${signal ? ` (${signal})` : ''}.`); });
 
 const server = createServer((req, res) => {
