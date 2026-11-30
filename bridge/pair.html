@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f5f5"><title>Подключить iPhone · Codex Pocket</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f5f5f5;color:#202123;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}.wrap{max-width:540px;margin:7vh auto;padding:0 16px}.card{background:white;border:1px solid #e6e6e7;border-radius:20px;padding:28px;box-shadow:0 10px 40px #00000009}h1{font-size:23px;letter-spacing:-.5px;margin:0 0 8px}.intro{color:#707176;margin:0 0 24px}.step{margin:0 0 17px}.step b{display:block;font-size:13px;margin:0 0 7px}.field{width:100%;height:44px;border:1px solid #dedee0;border-radius:10px;padding:0 12px;font-size:14px}.hint{font-size:12px;color:#838489;margin:6px 0 0}.button{border:0;border-radius:11px;background:#191a1b;color:#fff;font-size:14px;font-weight:600;padding:12px 16px;width:100%;margin-top:2px;cursor:pointer}.button:disabled{opacity:.55;cursor:wait}.result{display:none;margin-top:23px;text-align:center;padding:18px 12px 10px;background:#fafafa;border-radius:14px}.result.show{display:block}.qr{width:min(280px,80%);height:auto;display:block;margin:0 auto 14px;image-rendering:pixelated}.success{font-size:13px;font-weight:600}.secret{font-size:12px;color:#777;margin-top:5px}.warning{font-size:12px;color:#8b5c00;background:#fff8e7;padding:10px;border-radius:9px;margin-top:14px}.error{display:none;color:#9b2424;font-size:13px;padding:10px 0}.error.show{display:block}.foot{color:#8b8d90;font-size:12px;text-align:center;margin:17px 4px}
+  </style>
+</head>
+<body><main class="wrap"><section class="card">
+  <h1>Подключить iPhone</h1>
+  <p class="intro">Создайте QR-код, чтобы передать приложению адрес туннеля и временный код подключения.</p>
+  <div class="step"><b>1. URL сайта GitHub Pages</b><input class="field" id="appUrl" type="url" value="https://kamilkamaletdinov.github.io/codex-pocket/" autocomplete="url"></div>
+  <div class="step"><b>2. HTTPS-адрес Cloudflare Tunnel</b><input class="field" id="tunnelUrl" type="url" placeholder="https://случайное-имя.trycloudflare.com" autocomplete="url"><p class="hint">Вставьте адрес, который показывает команда cloudflared.</p></div>
+  <div class="error" id="error"></div><button class="button" id="makeQr">Показать QR-код</button>
+  <div class="result" id="result"><img class="qr" id="qr" alt="QR-код подключения к Codex"><div class="success">Наведите камеру iPhone на QR-код</div><div class="secret">Откроется приложение Codex Pocket и начнёт подключение.</div><div class="warning">Любой, кто отсканирует этот QR, получит доступ, пока работает мост. Показывайте его только своему iPhone.</div></div>
+</section><p class="foot">Codex Pocket работает через локальный мост на этом компьютере.</p></main>
+<script>
+  const button=document.querySelector('#makeQr'),error=document.querySelector('#error'),result=document.querySelector('#result');
+  button.addEventListener('click',async()=>{error.classList.remove('show');result.classList.remove('show');button.disabled=true;button.textContent='Создаём QR-код…';try{const response=await fetch('/pairing/qr',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({appUrl:document.querySelector('#appUrl').value.trim(),tunnel:document.querySelector('#tunnelUrl').value.trim()})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Проверьте адреса и попробуйте ещё раз.');document.querySelector('#qr').src=data.qr;result.classList.add('show');}catch(e){error.textContent=e.message;error.classList.add('show');}finally{button.disabled=false;button.textContent='Показать QR-код';}});
+</script></body></html>

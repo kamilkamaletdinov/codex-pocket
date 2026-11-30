@@ -221,7 +221,16 @@ function voiceInput() {
 // The pairing code is intentionally kept in sessionStorage only for this tab.
 const savedEndpoint = localStorage.getItem('codex-pocket-endpoint');
 const savedPairing = sessionStorage.getItem('codex-pocket-code');
-if (savedEndpoint && savedPairing) connect(savedEndpoint, savedPairing).catch(() => { sessionStorage.removeItem('codex-pocket-code'); });
+const qrParams = new URLSearchParams(location.hash.slice(1));
+const qrEndpoint = qrParams.get('endpoint');
+const qrPairing = qrParams.get('code');
+if (qrEndpoint && qrPairing) {
+  history.replaceState(null, '', `${location.pathname}${location.search}`);
+  localStorage.setItem('codex-pocket-endpoint', qrEndpoint);
+  ui.endpoint.value = qrEndpoint; ui.pairing.value = qrPairing;
+  sessionStorage.setItem('codex-pocket-code', qrPairing);
+  connect(qrEndpoint, qrPairing).catch(error => { sessionStorage.removeItem('codex-pocket-code'); openConnect(); modalError(error.message); });
+} else if (savedEndpoint && savedPairing) connect(savedEndpoint, savedPairing).catch(() => { sessionStorage.removeItem('codex-pocket-code'); });
 const originalConnect = connectNow;
 ui.pairing.addEventListener('input', () => { if (ui.pairing.value) sessionStorage.setItem('codex-pocket-code', ui.pairing.value); });
 window.addEventListener('beforeunload', () => state.ws?.close());
