@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Мобильный доступ к Codex на вашем компьютере">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <title>Codex — чат</title>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="История чатов">
+      <div class="side-top">
+        <button class="brand-button" id="brandHome" aria-label="Новый чат"><span class="mark"><i></i></span></button>
+        <button class="icon-btn" id="closeSidebar" aria-label="Закрыть меню"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      </div>
+      <button class="side-action" id="newChat"><span class="plus">＋</span><span>Новый чат</span><span class="shortcut">⌘ K</span></button>
+      <button class="side-action quiet" id="searchChats"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg><span>Поиск</span><span class="shortcut">⌘ F</span></button>
+      <div class="history-label">Недавние</div>
+      <div class="chat-list" id="chatList"></div>
+      <div class="side-spacer"></div>
+      <div class="connection-card" id="connectionCard">
+        <span class="connection-dot" id="connectionDot"></span>
+        <div class="connection-copy"><strong id="connectionTitle">Codex не подключён</strong><span id="connectionSubtitle">Настройте доступ с компьютера</span></div>
+        <button class="mini-more" id="connectionMenu" aria-label="Настройки подключения">•••</button>
+      </div>
+      <button class="profile-row" id="profileButton"><span class="avatar">K</span><span class="profile-name">Мой Codex</span><span class="profile-more">•••</span></button>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+    <main class="main-panel">
+      <header class="topbar">
+        <div class="top-left"><button class="icon-btn menu-btn" id="openSidebar" aria-label="Открыть меню"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><button class="model-button" id="modelButton"><span id="modelLabel">Codex</span><svg viewBox="0 0 20 20"><path d="m5 7 5 5 5-5"/></svg></button></div>
+        <div class="top-right"><button class="top-connect" id="topConnect"><span class="top-dot"></span><span id="topConnectLabel">Подключить</span></button><button class="icon-btn share-btn" id="shareButton" aria-label="Поделиться"><svg viewBox="0 0 24 24"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button></div>
+      </header>
+      <section class="welcome" id="welcome">
+        <div class="welcome-mark"><span class="mark large"><i></i></span></div>
+        <h1>Чем займёмся?</h1>
+        <p class="welcome-sub" id="welcomeSub">Подключитесь к Codex на компьютере, чтобы начать.</p>
+        <div class="suggestions" id="suggestions">
+          <button class="suggestion" data-prompt="Покажи, над чем я недавно работал"><span class="s-icon">◷</span><span>Что я делал недавно?</span></button>
+          <button class="suggestion" data-prompt="Помоги разобраться с проектом"><span class="s-icon">⌘</span><span>Изучи мой проект</span></button>
+          <button class="suggestion" data-prompt="Найди и исправь ошибки в проекте"><span class="s-icon">✳</span><span>Найди ошибки</span></button>
+          <button class="suggestion" data-prompt="Объясни, как работает этот код"><span class="s-icon">⌕</span><span>Объясни код</span></button>
+        </div>
+      </section>
+      <section class="conversation hidden" id="conversation" aria-live="polite"><div class="messages" id="messages"></div></section>
+      <div class="composer-wrap">
+        <form class="composer" id="composer">
+          <textarea id="promptInput" rows="1" placeholder="Спроси о чём угодно" aria-label="Сообщение" disabled></textarea>
+          <div class="composer-tools"><div class="tool-left"><button class="round-tool" type="button" id="attachButton" aria-label="Добавить файл" title="Добавить файл (скоро)"><span>＋</span></button><button class="tool-label" type="button" id="toolButton"><span class="tool-spark">✳</span> Инструменты</button></div><div class="tool-right"><button class="icon-btn voice-btn" type="button" id="voiceButton" aria-label="Голосовой ввод"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button><button class="send-btn" id="sendButton" type="submit" aria-label="Отправить" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg></button></div></div>
+        </form>
+        <div class="composer-foot">Codex может ошибаться. Проверяйте важные изменения.</div>
+      </div>
+      <div class="approval-toast hidden" id="approvalToast"></div>
+    </main>
+  </div>
+  <div class="modal-backdrop hidden" id="modalBackdrop"><section class="modal" id="connectModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head"><div><div class="eyebrow">CODEX НА ВАШЕМ КОМПЬЮТЕРЕ</div><h2 id="modalTitle">Подключение</h2></div><button class="icon-btn" id="closeModal" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <p class="modal-intro">Запустите локальный мост на компьютере и введите адрес защищённого туннеля и код подключения.</p>
+    <label class="field-label" for="endpointInput">Адрес подключения</label><input id="endpointInput" class="text-field" type="url" placeholder="wss://ваш-туннель.trycloudflare.com/codex" autocomplete="url">
+    <label class="field-label" for="pairingInput">Код с компьютера</label><input id="pairingInput" class="text-field" type="password" placeholder="Появится после запуска моста" autocomplete="one-time-code">
+    <details class="more-settings"><summary>Папка проекта</summary><input id="cwdInput" class="text-field" type="text" placeholder="Оставьте пустым для папки по умолчанию"></details>
+    <div class="modal-error hidden" id="modalError"></div><button class="primary-btn" id="connectButton">Подключить Codex</button>
+    <div class="modal-note"><span>🔒</span><span>Код хранится только в этом браузере. Туннель шифрует соединение; не отправляйте код посторонним.</span></div>
+    <a class="help-link" href="README.md">Инструкция настройки</a>
+  </section></div>
+  <div class="toast hidden" id="toast"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
