@@ -19,6 +19,8 @@
       </div>
       <button class="side-action" id="newChat"><span class="plus">＋</span><span>Новый чат</span><span class="shortcut">⌘ K</span></button>
       <button class="side-action quiet" id="searchChats"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></svg><span>Поиск</span><span class="shortcut">⌘ F</span></button>
+      <div class="history-label">Проекты</div>
+      <div class="project-list" id="projectList"></div>
       <div class="history-label">Недавние</div>
       <div class="chat-list" id="chatList"></div>
       <div class="side-spacer"></div>
@@ -49,8 +51,9 @@
       <section class="conversation hidden" id="conversation" aria-live="polite"><div class="messages" id="messages"></div></section>
       <div class="composer-wrap">
         <form class="composer" id="composer">
+          <div class="attachments" id="attachments"></div>
           <textarea id="promptInput" rows="1" placeholder="Спроси о чём угодно" aria-label="Сообщение" disabled></textarea>
-          <div class="composer-tools"><div class="tool-left"><button class="round-tool" type="button" id="attachButton" aria-label="Добавить файл" title="Добавить файл (скоро)"><span>＋</span></button><button class="tool-label" type="button" id="toolButton"><span class="tool-spark">✳</span> Инструменты</button></div><div class="tool-right"><button class="icon-btn voice-btn" type="button" id="voiceButton" aria-label="Голосовой ввод"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button><button class="send-btn" id="sendButton" type="submit" aria-label="Отправить" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg></button></div></div>
+          <div class="composer-tools"><div class="tool-left"><button class="round-tool" type="button" id="attachButton" aria-label="Добавить файл" title="Добавить файл"><span>＋</span></button><input id="fileInput" type="file" multiple hidden><button class="tool-label" type="button" id="toolButton"><span class="tool-spark">✳</span> Инструменты</button></div><div class="tool-right"><button class="icon-btn voice-btn" type="button" id="voiceButton" aria-label="Голосовой ввод"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button><button class="send-btn" id="sendButton" type="submit" aria-label="Отправить" disabled><svg viewBox="0 0 24 24"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg></button></div></div>
         </form>
         <div class="composer-foot">Codex может ошибаться. Проверяйте важные изменения.</div>
       </div>
@@ -66,6 +69,15 @@
     <div class="modal-error hidden" id="modalError"></div><button class="primary-btn" id="connectButton">Подключить Codex</button>
     <div class="modal-note"><span>🔒</span><span>Код хранится только в этом браузере. Туннель шифрует соединение; не отправляйте код посторонним.</span></div>
     <a class="help-link" href="README.md">Инструкция настройки</a>
+  </section></div>
+  <div class="modal-backdrop hidden" id="settingsBackdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-head"><div><div class="eyebrow">НАСТРОЙКИ ЧАТА</div><h2 id="settingsTitle">Инструменты и модель</h2></div><button class="icon-btn" id="closeSettings" aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <label class="field-label" for="projectSelect">Проект</label><select class="text-field" id="projectSelect"></select>
+    <label class="field-label" for="modelSelect">Модель Codex</label><select class="text-field" id="modelSelect"></select>
+    <label class="field-label" for="effortSelect">Уровень размышлений</label><select class="text-field" id="effortSelect"></select>
+    <label class="field-label" for="approvalSelect">Подтверждения действий</label><select class="text-field" id="approvalSelect"><option value="on-request">Спрашивать разрешение</option><option value="untrusted">Строго: проверять команды</option><option value="never">Без запросов подтверждения</option></select>
+    <label class="field-label" for="themeSelect">Тема</label><select class="text-field" id="themeSelect"><option value="system">Как в системе</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select>
+    <p class="modal-intro">Выбор модели и уровня размышлений применяется к следующему сообщению. Смена проекта создаёт новый чат в выбранной папке.</p>
   </section></div>
   <div class="toast hidden" id="toast"></div>
   <script type="module" src="app.js"></script>

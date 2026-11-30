@@ -14,6 +14,10 @@ const port = Number(process.env.CODEX_PHONE_PORT || 8787);
 const setupPort = Number(process.env.CODEX_PHONE_SETUP_PORT || 8788);
 const codexPort = Number(process.env.CODEX_APP_SERVER_PORT || 4501);
 const pairingCode = process.env.CODEX_PHONE_PAIRING_CODE || randomBytes(15).toString('hex');
+let tunnelUrl = '';
+let tunnelProcess;
+let tunnelRetry;
+let stopping = false;
 const token = randomBytes(32).toString('base64url');
 const secretDir = await mkdtemp(path.join(tmpdir(), 'codex-pocket-'));
 const tokenPath = path.join(secretDir, 'codex-token');
@@ -47,12 +51,39 @@ codex.on('exit', (code, signal) => { if (code !== null && code !== 0) console.er
 
 const server = createServer((req, res) => {
   if (req.url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
+  if (req.url === '/upload' && (req.method === 'POST' || req.method === 'OPTIONS')) {
+    const origin = req.headers.origin;
+    if (!allowedOrigin(origin)) { res.writeHead(403); res.end('Forbidden'); return; }
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'x-pairing-code, x-file-name, content-type');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Cache-Control', 'no-store');
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+    (async () => {
+      const supplied = Buffer.from(String(req.headers['x-pairing-code'] || ''));
+      const expected = Buffer.from(pairingCode);
+      if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) throw new Error('Неверный код подключения.');
+      const original = decodeURIComponent(String(req.headers['x-file-name'] || 'file'));
+      const safeName = path.basename(original).replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(0, 100) || 'file';
+      const chunks = []; let size = 0;
+      for await (const chunk of req) { size += chunk.length; if (size > 20 * 1024 * 1024) throw new Error('Файл больше 20 МБ.'); chunks.push(chunk); }
+      if (!size) throw new Error('Файл пустой.');
+      const filePath = path.join(secretDir, `${randomBytes(8).toString('hex')}-${safeName}`);
+      await writeFile(filePath, Buffer.concat(chunks), { mode: 0o600 });
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ path: filePath, name: original, image: /^image\/(png|jpeg|webp|gif)$/i.test(String(req.headers['content-type'] || '')) }));
+    })().catch(error => { res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify({ error: error.message })); });
+    return;
+  }
   const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/styles.css': ['styles.css', 'text/css; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/assets/icon.svg': ['assets/icon.svg', 'image/svg+xml'] };
   const asset = files[req.url];
   if (req.method === 'GET' && asset) { readFile(path.join(root, asset[0])).then(data => { res.writeHead(200, { 'content-type': asset[1], 'cache-control': 'no-store' }); res.end(data); }).catch(() => { res.writeHead(500); res.end(); }); return; }
   res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found');
 });
 const setupServer = createServer(async (req, res) => {
+  if (req.method === 'GET' && req.url === '/pairing/status') {
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ tunnelUrl })); return;
+  }
   if (req.method === 'GET' && req.url === '/pair') {
     const html = (await readFile(path.join(root, 'bridge', 'pair.html'), 'utf8')).replaceAll('__LAN_URL__', lanIp ? `http://${lanIp}:${port}/` : 'Адрес сети не найден');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(html); return;
@@ -136,7 +167,25 @@ server.listen(port, '0.0.0.0', () => {
 });
 setupServer.listen(setupPort, '127.0.0.1');
 
+function startTunnel() {
+  if (process.env.CODEX_PHONE_NO_TUNNEL === '1' || stopping) return;
+  let output = '';
+  tunnelProcess = spawn('ssh', ['-T', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'ServerAliveInterval=30', '-o', 'ExitOnForwardFailure=yes', '-R', `80:127.0.0.1:${port}`, 'nokey@localhost.run'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const scan = chunk => {
+    output = (output + chunk.toString()).slice(-20000);
+    const matches = [...output.matchAll(/https:\/\/[a-z0-9-]+\.app\.lhr\.life/gi)];
+    const latest = matches.at(-1)?.[0];
+    if (latest && tunnelUrl !== latest) { tunnelUrl = latest; console.log(`Бесплатный интернет-туннель: ${tunnelUrl}`); console.log(`Откройте http://127.0.0.1:${setupPort}/pair для QR-кода вне Wi-Fi.`); }
+  };
+  tunnelProcess.stdout.on('data', scan);
+  tunnelProcess.stderr.on('data', scan);
+  tunnelProcess.on('error', error => console.error(`Интернет-туннель: ${error.message}`));
+  tunnelProcess.on('exit', () => { tunnelUrl = ''; if (!stopping) tunnelRetry = setTimeout(startTunnel, 15000); });
+}
+startTunnel();
+
 async function shutdown() {
+  stopping = true; clearTimeout(tunnelRetry); tunnelProcess?.kill();
   server.close(); setupServer.close(); wss.clients.forEach(client => client.close());
   codex.kill();
   await rm(secretDir, { recursive: true, force: true }).catch(() => {});
