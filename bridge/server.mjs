@@ -22,9 +22,14 @@ const codexArgs = ['app-server', '--listen', `ws://127.0.0.1:${codexPort}`, '--w
 let codexBin = process.env.CODEX_BIN || 'codex';
 if (!process.env.CODEX_BIN && process.platform === 'win32') {
   const found = spawnSync('where.exe', ['codex.exe'], { encoding: 'utf8', windowsHide: true });
-  const resolved = found.status === 0 ? found.stdout.split(/\r?\n/).find(Boolean)?.trim() : '';
+  let resolved = found.status === 0 ? found.stdout.split(/\r?\n/).find(Boolean)?.trim() : '';
+  if (!resolved) {
+    const powershell = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-Command codex.exe -ErrorAction Stop).Source'], { encoding: 'utf8', windowsHide: true });
+    resolved = powershell.status === 0 ? powershell.stdout.trim() : '';
+  }
   if (resolved) codexBin = resolved;
 }
+console.log(`Исполняемый файл Codex: ${codexBin}`);
 const codex = spawn(codexBin, codexArgs, { cwd, windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
 codex.on('error', error => { console.error(`Не удалось запустить Codex app-server (${codexBin}): ${error.message}`); shutdown(); });
 codex.on('exit', (code, signal) => { if (code !== null && code !== 0) console.error(`Codex app-server завершился с кодом ${code}${signal ? ` (${signal})` : ''}.`); });

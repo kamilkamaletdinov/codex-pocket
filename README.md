@@ -18,6 +18,13 @@
    npm start
    ```
 
+   На Windows мост автоматически ищет `codex.exe`. Если он всё ещё не находится, укажите путь в PowerShell и запустите мост повторно:
+
+   ```powershell
+   $env:CODEX_BIN = (Get-Command codex.exe).Source
+   npm start
+   ```
+
    В окне появится одноразовый код подключения. Оставьте его открытым.
 
 3. В отдельном окне терминала запустите бесплатный Cloudflare Quick Tunnel:
