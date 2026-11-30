@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { networkInterfaces } from 'node:os';
 import path from 'node:path';
@@ -13,7 +13,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const port = Number(process.env.CODEX_PHONE_PORT || 8787);
 const setupPort = Number(process.env.CODEX_PHONE_SETUP_PORT || 8788);
 const codexPort = Number(process.env.CODEX_APP_SERVER_PORT || 4501);
-const pairingCode = process.env.CODEX_PHONE_PAIRING_CODE || randomBytes(15).toString('hex');
+const pairingPath = path.join(root, '.local', 'pairing-code');
+const storedPairingCode = (await readFile(pairingPath, 'utf8').catch(() => '')).trim();
+const pairingCode = process.env.CODEX_PHONE_PAIRING_CODE || (/^[a-f0-9]{30}$/.test(storedPairingCode) ? storedPairingCode : randomBytes(15).toString('hex'));
+if (!process.env.CODEX_PHONE_PAIRING_CODE && pairingCode !== storedPairingCode) { await mkdir(path.dirname(pairingPath), { recursive: true }); await writeFile(pairingPath, pairingCode, { mode: 0o600 }); }
 let tunnelUrl = '';
 let tunnelProcess;
 let tunnelRetry;
@@ -175,7 +178,7 @@ function startTunnel() {
     output = (output + chunk.toString()).slice(-20000);
     const matches = [...output.matchAll(/https:\/\/[a-z0-9-]+\.app\.lhr\.life/gi)];
     const latest = matches.at(-1)?.[0];
-    if (latest && tunnelUrl !== latest) { tunnelUrl = latest; console.log(`Бесплатный интернет-туннель: ${tunnelUrl}`); console.log(`Откройте http://127.0.0.1:${setupPort}/pair для QR-кода вне Wi-Fi.`); }
+    if (latest && tunnelUrl !== latest) { tunnelUrl = latest; console.log(`Бесплатный интернет-туннель: ${tunnelUrl}`); console.log(`Откройте http://127.0.0.1:${setupPort}/pair для QR-кода вне Wi-Fi.`); setTimeout(() => publishTunnel(latest), 0); }
   };
   tunnelProcess.stdout.on('data', scan);
   tunnelProcess.stderr.on('data', scan);
@@ -183,6 +186,18 @@ function startTunnel() {
   tunnelProcess.on('exit', () => { tunnelUrl = ''; if (!stopping) tunnelRetry = setTimeout(startTunnel, 15000); });
 }
 startTunnel();
+
+function publishTunnel(url) {
+  if (process.env.CODEX_PHONE_NO_PUBLISH === '1' || stopping || tunnelUrl !== url) return;
+  const resource = 'repos/kamilkamaletdinov/codex-pocket/contents/tunnel.json';
+  const options = { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 15000 };
+  const previous = spawnSync('gh', ['api', resource, '--jq', '.sha'], options);
+  const sha = previous.status === 0 ? previous.stdout.trim() : undefined;
+  const payload = { message: 'Update Codex Pocket tunnel address', content: Buffer.from(JSON.stringify({ endpoint: `wss://${new URL(url).host}/codex`, updatedAt: new Date().toISOString() })).toString('base64'), ...(sha ? { sha } : {}) };
+  const result = spawnSync('gh', ['api', resource, '-X', 'PUT', '--input', '-'], { ...options, input: JSON.stringify(payload) });
+  if (result.status === 0) console.log('Адрес туннеля обновлён на GitHub Pages.');
+  else console.error(`Не удалось обновить адрес туннеля на GitHub Pages: ${(result.stderr || result.error?.message || '').trim()}`);
+}
 
 async function shutdown() {
   stopping = true; clearTimeout(tunnelRetry); tunnelProcess?.kill();

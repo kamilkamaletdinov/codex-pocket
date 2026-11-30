@@ -4,7 +4,7 @@ const ui = {
   input: $('#promptInput'), send: $('#sendButton'), modal: $('#modalBackdrop'), endpoint: $('#endpointInput'), pairing: $('#pairingInput'), cwd: $('#cwdInput'),
   connect: $('#connectButton'), error: $('#modalError'), approval: $('#approvalToast'), toast: $('#toast')
 };
-const state = { ws: null, seq: 1, pending: new Map(), threads: [], current: null, models: [], busy: false, assistantNode: null, approvalId: null, turnText: '', historyItems: [], historyCursor: null, selectedProject: localStorage.getItem('codex-pocket-project') || '', files: [], uploading: 0, pairing: '', threadGeneration: 0 };
+const state = { ws: null, seq: 1, pending: new Map(), threads: [], current: null, models: [], busy: false, assistantNode: null, approvalId: null, turnText: '', historyItems: [], historyCursor: null, selectedProject: localStorage.getItem('codex-pocket-project') || '', files: [], uploading: 0, pairing: '', threadGeneration: 0, reconnectTimer: null };
 
 ui.endpoint.value = localStorage.getItem('codex-pocket-endpoint') || '';
 ui.cwd.value = localStorage.getItem('codex-pocket-cwd') || '';
@@ -14,7 +14,7 @@ $('#connectionMenu').addEventListener('click', openConnect);
 $('#closeModal').addEventListener('click', closeConnect);
 ui.modal.addEventListener('click', e => { if (e.target === ui.modal) closeConnect(); });
 $('#connectButton').addEventListener('click', connectNow);
-$('#forgetConnection').addEventListener('click', () => { localStorage.removeItem('codex-pocket-code'); localStorage.removeItem('codex-pocket-endpoint'); sessionStorage.removeItem('codex-pocket-code'); state.ws?.close(); ui.endpoint.value = ''; ui.pairing.value = ''; flash('Подключение забыто на этом устройстве.'); });
+$('#forgetConnection').addEventListener('click', () => { clearTimeout(state.reconnectTimer); state.reconnectTimer = null; localStorage.removeItem('codex-pocket-code'); localStorage.removeItem('codex-pocket-endpoint'); sessionStorage.removeItem('codex-pocket-code'); state.ws?.close(); ui.endpoint.value = ''; ui.pairing.value = ''; flash('Подключение забыто на этом устройстве.'); });
 $('#newChat').addEventListener('click', newChat);
 $('#brandHome').addEventListener('click', newChat);
 $('#openSidebar').addEventListener('click', () => toggleSidebar(true));
@@ -48,6 +48,28 @@ setTheme(localStorage.getItem('codex-pocket-theme') || 'system');
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (localStorage.getItem('codex-pocket-theme') === 'system') setTheme('system'); });
 function toggleSidebar(open) { ui.sidebar.classList.toggle('open', open); ui.scrim.classList.toggle('open', open); }
 function connected() { return state.ws?.readyState === WebSocket.OPEN; }
+async function currentEndpoint(fallback) {
+  if (!location.hostname.endsWith('.github.io')) return fallback;
+  try {
+    const url = new URL('tunnel.json', location.href); url.searchParams.set('v', Date.now());
+    const response = await fetch(url, { cache: 'no-store' });
+    const data = await response.json();
+    return response.ok && /^wss:\/\/[^/]+\/codex$/.test(data.endpoint) ? data.endpoint : fallback;
+  } catch { return fallback; }
+}
+function scheduleReconnect() {
+  if (state.reconnectTimer || connected() || !localStorage.getItem('codex-pocket-code')) return;
+  state.reconnectTimer = setTimeout(async () => {
+    state.reconnectTimer = null;
+    if (connected()) return;
+    const code = localStorage.getItem('codex-pocket-code');
+    const endpoint = await currentEndpoint(localStorage.getItem('codex-pocket-endpoint'));
+    if (!code || !endpoint) return;
+    if (state.ws?.readyState === WebSocket.CONNECTING) return scheduleReconnect();
+    ui.endpoint.value = endpoint; localStorage.setItem('codex-pocket-endpoint', endpoint);
+    connect(endpoint, code).catch(scheduleReconnect);
+  }, 5000);
+}
 function resizeInput() { ui.input.style.height = 'auto'; ui.input.style.height = `${Math.min(ui.input.scrollHeight, 140)}px`; ui.send.disabled = (!ui.input.value.trim() && !state.files.length) || !connected() || !!state.uploading || state.busy; }
 function renderAttachments() {
   const host = $('#attachments'); host.replaceChildren();
@@ -102,6 +124,7 @@ function connect(endpoint, pairing) {
           notify('initialized');
           state.pairing = pairing;
           localStorage.setItem('codex-pocket-code', pairing);
+          clearTimeout(state.reconnectTimer); state.reconnectTimer = null;
           setConnected(true);
           settled = true; clearTimeout(timeout); resolve();
           refreshThreads();
@@ -112,7 +135,7 @@ function connect(endpoint, pairing) {
       handlePacket(packet);
     };
     ws.onerror = () => { if (!settled) { clearTimeout(timeout); settled = true; reject(new Error('Не получилось открыть защищённое соединение.')); } };
-    ws.onclose = () => { if (state.ws === ws) { state.ws = null; state.pairing = ''; setConnected(false); } if (!settled) { clearTimeout(timeout); settled = true; reject(new Error(bridgeReady ? 'Соединение закрыто.' : 'Туннель закрыл соединение.')); } };
+    ws.onclose = () => { if (state.ws === ws) { state.ws = null; state.pairing = ''; setConnected(false); if (settled) scheduleReconnect(); } if (!settled) { clearTimeout(timeout); settled = true; reject(new Error(bridgeReady ? 'Соединение закрыто.' : 'Туннель закрыл соединение.')); } };
   });
 }
 function rpc(method, params = {}) {
@@ -343,5 +366,5 @@ if (qrEndpoint && qrPairing) {
   localStorage.setItem('codex-pocket-endpoint', qrEndpoint);
   ui.endpoint.value = qrEndpoint; ui.pairing.value = qrPairing;
   connect(qrEndpoint, qrPairing).catch(error => { openConnect(); modalError(error.message); });
-} else if (savedEndpoint && savedPairing) connect(savedEndpoint, savedPairing).catch(() => {});
+} else if (savedEndpoint && savedPairing) currentEndpoint(savedEndpoint).then(endpoint => { ui.endpoint.value = endpoint; localStorage.setItem('codex-pocket-endpoint', endpoint); return connect(endpoint, savedPairing); }).catch(scheduleReconnect);
 window.addEventListener('beforeunload', () => state.ws?.close());
