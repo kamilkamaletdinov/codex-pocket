@@ -21,11 +21,18 @@ const cwd = process.env.CODEX_WORKSPACE || path.resolve(root, '..');
 const codexArgs = ['app-server', '--listen', `ws://127.0.0.1:${codexPort}`, '--ws-auth', 'capability-token', '--ws-token-file', tokenPath];
 let codexBin = process.env.CODEX_BIN || 'codex';
 if (!process.env.CODEX_BIN && process.platform === 'win32') {
-  const found = spawnSync('where.exe', ['codex.exe'], { encoding: 'utf8', windowsHide: true });
+  const systemRoot = process.env.SystemRoot || 'C:\\Windows';
+  const whereExe = path.join(systemRoot, 'System32', 'where.exe');
+  const powershellExe = path.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const found = spawnSync(whereExe, ['codex.exe'], { encoding: 'utf8', windowsHide: true });
   let resolved = found.status === 0 ? found.stdout.split(/\r?\n/).find(Boolean)?.trim() : '';
   if (!resolved) {
-    const powershell = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '(Get-Command codex.exe -ErrorAction Stop).Source'], { encoding: 'utf8', windowsHide: true });
+    const powershell = spawnSync(powershellExe, ['-NoProfile', '-NonInteractive', '-Command', '(Get-Command codex.exe -ErrorAction Stop).Source'], { encoding: 'utf8', windowsHide: true });
     resolved = powershell.status === 0 ? powershell.stdout.trim() : '';
+  }
+  if (!resolved) {
+    const appx = spawnSync(powershellExe, ['-NoProfile', '-NonInteractive', '-Command', "$package = Get-AppxPackage -Name OpenAI.Codex -ErrorAction Stop; Join-Path $package.InstallLocation 'app\\resources\\codex.exe'"], { encoding: 'utf8', windowsHide: true });
+    resolved = appx.status === 0 ? appx.stdout.trim() : '';
   }
   if (resolved) codexBin = resolved;
 }
