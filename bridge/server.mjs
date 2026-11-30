@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { networkInterfaces } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket, { WebSocketServer } from 'ws';
@@ -18,6 +19,9 @@ const secretDir = await mkdtemp(path.join(tmpdir(), 'codex-pocket-'));
 const tokenPath = path.join(secretDir, 'codex-token');
 await writeFile(tokenPath, token, { mode: 0o600 });
 const cwd = process.env.CODEX_WORKSPACE || path.resolve(root, '..');
+const lanIp = Object.entries(networkInterfaces()).flatMap(([name, entries]) =>
+  /happ|xray|virtual|vEthernet|loopback|wireguard|wsl/i.test(name) ? [] : entries || []
+).find(address => address.family === 'IPv4' && !address.internal && /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(address.address))?.address;
 const codexArgs = ['app-server', '--listen', `ws://127.0.0.1:${codexPort}`, '--ws-auth', 'capability-token', '--ws-token-file', tokenPath];
 let codexBin = process.env.CODEX_BIN || 'codex';
 if (!process.env.CODEX_BIN && process.platform === 'win32') {
@@ -43,11 +47,14 @@ codex.on('exit', (code, signal) => { if (code !== null && code !== 0) console.er
 
 const server = createServer((req, res) => {
   if (req.url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end('ok'); return; }
+  const files = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/styles.css': ['styles.css', 'text/css; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/assets/icon.svg': ['assets/icon.svg', 'image/svg+xml'] };
+  const asset = files[req.url];
+  if (req.method === 'GET' && asset) { readFile(path.join(root, asset[0])).then(data => { res.writeHead(200, { 'content-type': asset[1], 'cache-control': 'no-store' }); res.end(data); }).catch(() => { res.writeHead(500); res.end(); }); return; }
   res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found');
 });
 const setupServer = createServer(async (req, res) => {
   if (req.method === 'GET' && req.url === '/pair') {
-    const html = await readFile(path.join(root, 'bridge', 'pair.html'));
+    const html = (await readFile(path.join(root, 'bridge', 'pair.html'), 'utf8')).replaceAll('__LAN_URL__', lanIp ? `http://${lanIp}:${port}/` : 'Адрес сети не найден');
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(html); return;
   }
   if (req.method === 'POST' && req.url === '/pairing/qr') {
@@ -57,16 +64,23 @@ const setupServer = createServer(async (req, res) => {
       let raw = '';
       for await (const chunk of req) { raw += chunk; if (raw.length > 4096) throw new Error('Request too large'); }
       const body = JSON.parse(raw);
-      const tunnel = new URL(body.tunnel);
-      const appUrl = new URL(body.appUrl);
-      if (tunnel.protocol !== 'https:' || tunnel.username || tunnel.password || tunnel.search || tunnel.hash) throw new Error('Укажите HTTPS-адрес туннеля без логина и параметров.');
-      if (appUrl.protocol !== 'https:' || !appUrl.hostname.endsWith('.github.io')) throw new Error('Укажите HTTPS-ссылку на GitHub Pages.');
-      const endpoint = `wss://${tunnel.host}${tunnel.pathname.replace(/\/$/, '')}/codex`;
-      const destination = new URL(appUrl);
+      let endpoint, destination;
+      if (body.mode === 'lan') {
+        if (!lanIp) throw new Error('Не удалось определить адрес компьютера в Wi-Fi сети.');
+        destination = new URL(`http://${lanIp}:${port}/`);
+        endpoint = `ws://${lanIp}:${port}/codex`;
+      } else {
+        const tunnel = new URL(body.tunnel);
+        const appUrl = new URL(body.appUrl);
+        if (tunnel.protocol !== 'https:' || tunnel.username || tunnel.password || tunnel.search || tunnel.hash) throw new Error('Укажите HTTPS-адрес туннеля без логина и параметров.');
+        if (appUrl.protocol !== 'https:' || !appUrl.hostname.endsWith('.github.io')) throw new Error('Укажите HTTPS-ссылку на GitHub Pages.');
+        endpoint = `wss://${tunnel.host}${tunnel.pathname.replace(/\/$/, '')}/codex`;
+        destination = new URL(appUrl);
+      }
       destination.search = '';
       destination.hash = new URLSearchParams({ endpoint, code: pairingCode }).toString();
       const dataUrl = await QRCode.toDataURL(destination.toString(), { errorCorrectionLevel: 'M', margin: 2, width: 320, color: { dark: '#171819', light: '#ffffff' } });
-      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ qr: dataUrl })); return;
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ qr: dataUrl, link: destination.toString() })); return;
     } catch (error) {
       res.writeHead(400, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify({ error: error.message || 'Не удалось создать QR-код.' })); return;
     }
@@ -76,7 +90,7 @@ const setupServer = createServer(async (req, res) => {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 10 * 1024 * 1024, perMessageDeflate: false });
 const allowedOrigin = origin => {
   if (!origin) return false;
-  try { const host = new URL(origin).hostname; return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.github.io'); }
+  try { const host = new URL(origin).hostname; return host === 'localhost' || host === '127.0.0.1' || host === lanIp || host.endsWith('.github.io'); }
   catch { return false; }
 };
 server.on('upgrade', (req, socket, head) => {
@@ -110,13 +124,14 @@ wss.on('connection', client => {
   client.on('error', () => upstream?.close());
 });
 
-server.listen(port, '127.0.0.1', () => {
+server.listen(port, '0.0.0.0', () => {
   console.log('\nCodex Pocket: локальный мост запущен.');
   console.log(`Папка Codex: ${cwd}`);
   console.log(`Локальный мост: http://127.0.0.1:${port}`);
+  if (lanIp) console.log(`Сайт для iPhone в одной Wi-Fi сети: http://${lanIp}:${port}/`);
   console.log(`Страница QR-кода: http://127.0.0.1:${setupPort}/pair`);
   console.log(`Код подключения (секретный): ${pairingCode}`);
-  console.log('\nНа этом компьютере во втором окне терминала запустите cloudflared, затем на iPhone введите его адрес и этот код.');
+  console.log('\nОткройте страницу QR-кода и выберите подключение по одной Wi-Fi сети.');
   console.log('Не публикуйте код подключения и не пересылайте его посторонним.\n');
 });
 setupServer.listen(setupPort, '127.0.0.1');

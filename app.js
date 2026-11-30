@@ -38,7 +38,8 @@ function resizeInput() { ui.input.style.height = 'auto'; ui.input.style.height =
 async function connectNow() {
   const endpoint = ui.endpoint.value.trim().replace(/\/$/, '');
   const pairing = ui.pairing.value.trim();
-  if (!/^wss:\/\//i.test(endpoint)) return modalError('Укажите защищённый адрес, начинающийся с wss://');
+  const localEndpoint = location.protocol === 'http:' && endpoint === `ws://${location.host}/codex`;
+  if (!/^wss:\/\//i.test(endpoint) && !localEndpoint) return modalError('Укажите WSS-адрес туннеля или локальный адрес с QR-кода.');
   if (pairing.length < 12) return modalError('Проверьте код подключения из окна на компьютере.');
   localStorage.setItem('codex-pocket-endpoint', endpoint);
   localStorage.setItem('codex-pocket-cwd', ui.cwd.value.trim());

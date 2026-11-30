@@ -9,13 +9,19 @@
 </head>
 <body><main class="wrap"><section class="card">
   <h1>Подключить iPhone</h1>
-  <p class="intro">Создайте QR-код, чтобы передать приложению адрес туннеля и временный код подключения.</p>
+  <p class="intro">Подключите iPhone к той же Wi-Fi сети, что и компьютер, и отсканируйте QR-код.</p>
+  <div class="step"><b>Адрес компьютера в сети</b><div id="lanUrl">__LAN_URL__</div><p class="hint">Оставьте мост запущенным, пока используете приложение.</p></div>
+  <button class="button" id="makeLanQr">Показать QR для Wi-Fi</button>
+  <details style="margin-top:22px"><summary>Подключение через интернет</summary><p class="hint">Если нужен доступ вне дома, запустите Cloudflare Tunnel и заполните поля ниже.</p>
   <div class="step"><b>1. URL сайта GitHub Pages</b><input class="field" id="appUrl" type="url" value="https://kamilkamaletdinov.github.io/codex-pocket/" autocomplete="url"></div>
   <div class="step"><b>2. HTTPS-адрес Cloudflare Tunnel</b><input class="field" id="tunnelUrl" type="url" placeholder="https://случайное-имя.trycloudflare.com" autocomplete="url"><p class="hint">Вставьте адрес, который показывает команда cloudflared.</p></div>
-  <div class="error" id="error"></div><button class="button" id="makeQr">Показать QR-код</button>
+  <button class="button" id="makeQr">Показать QR для туннеля</button></details>
+  <div class="error" id="error"></div>
   <div class="result" id="result"><img class="qr" id="qr" alt="QR-код подключения к Codex"><div class="success">Наведите камеру iPhone на QR-код</div><div class="secret">Откроется приложение Codex Pocket и начнёт подключение.</div><div class="warning">Любой, кто отсканирует этот QR, получит доступ, пока работает мост. Показывайте его только своему iPhone.</div></div>
 </section><p class="foot">Codex Pocket работает через локальный мост на этом компьютере.</p></main>
 <script>
-  const button=document.querySelector('#makeQr'),error=document.querySelector('#error'),result=document.querySelector('#result');
-  button.addEventListener('click',async()=>{error.classList.remove('show');result.classList.remove('show');button.disabled=true;button.textContent='Создаём QR-код…';try{const response=await fetch('/pairing/qr',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({appUrl:document.querySelector('#appUrl').value.trim(),tunnel:document.querySelector('#tunnelUrl').value.trim()})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Проверьте адреса и попробуйте ещё раз.');document.querySelector('#qr').src=data.qr;result.classList.add('show');}catch(e){error.textContent=e.message;error.classList.add('show');}finally{button.disabled=false;button.textContent='Показать QR-код';}});
+  const error=document.querySelector('#error'),result=document.querySelector('#result');
+  async function createQr(mode,button){error.classList.remove('show');result.classList.remove('show');button.disabled=true;const original=button.textContent;button.textContent='Создаём QR-код…';try{const response=await fetch('/pairing/qr',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode,appUrl:document.querySelector('#appUrl').value.trim(),tunnel:document.querySelector('#tunnelUrl').value.trim()})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Проверьте адреса и попробуйте ещё раз.');document.querySelector('#qr').src=data.qr;result.classList.add('show');}catch(e){error.textContent=e.message;error.classList.add('show');}finally{button.disabled=false;button.textContent=original;}}
+  document.querySelector('#makeLanQr').addEventListener('click',e=>createQr('lan',e.currentTarget));
+  document.querySelector('#makeQr').addEventListener('click',e=>createQr('tunnel',e.currentTarget));
 </script></body></html>
